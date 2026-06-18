@@ -6,30 +6,15 @@
 //
 
 import SwiftUI
+import SwiftData
 
 @main
 struct Buku_inApp: App {
-    @State private var selection = 0
-    
-    
     var body: some Scene {
         WindowGroup {
-//            ContentView()
-            TabView(selection: $selection) {
-                Tab("Sales", systemImage: "receipt", value: 0) {
-                    SalesView()
-                }
-
-
-                Tab("Summary", systemImage: "chart.bar", value: 1) {
-                    SummaryView()
-                }
-
-
-                Tab("Account", systemImage: "shippingbox", value: 2) {
-                    ProductsView()
-                }
-            }
+            MainTabView()
+                .modelContainer(for: [Category.self, Product.self, Transaction.self, TransactionItem.self])
         }
     }
 }
+
