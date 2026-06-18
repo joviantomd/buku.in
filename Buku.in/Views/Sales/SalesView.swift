@@ -29,6 +29,10 @@ struct SalesView: View {
     }
     
     private func sanitizeCart() {
+        if let selCat = selectedCategory, !categories.contains(where: { $0.id == selCat.id }) {
+            selectedCategory = nil
+        }
+        
         let existingProductIDs = Set(products.map { $0.id })
         for product in cart.keys {
             if !existingProductIDs.contains(product.id) {

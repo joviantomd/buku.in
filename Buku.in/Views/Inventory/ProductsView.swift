@@ -50,6 +50,10 @@ struct ProductsView: View {
     private func deleteCategoryAction() {
         guard let category = categoryToDelete else { return }
         
+        if selectedCategoryFilter?.id == category.id {
+            selectedCategoryFilter = nil
+        }
+        
         // Relasi Category -> Product.category sudah diset dengan .nullify, jadi aman
         modelContext.delete(category)
         try? modelContext.save()
