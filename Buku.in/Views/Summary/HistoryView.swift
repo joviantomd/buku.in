@@ -16,6 +16,14 @@ struct HistoryView: View {
     @State private var timeRange = 2 // Month
     @State private var selectedDate = Date()
     
+    // Custom date range state
+    @State private var showingCustomDatePicker = false
+    @State private var customStartDate = Date()
+    @State private var customEndDate = Date()
+    
+    // Inline date picker state
+    @State private var showingInlineDatePicker = false
+    
     private let calendar = Calendar.current
     
     private var dateRangeString: String {
@@ -37,7 +45,10 @@ struct HistoryView: View {
             formatter.dateFormat = "MMMM yyyy"
             return formatter.string(from: selectedDate)
         default:
-            return "Semua Riwayat"
+            formatter.dateFormat = "d MMM yyyy"
+            let startStr = formatter.string(from: customStartDate)
+            let endStr = formatter.string(from: customEndDate)
+            return "\(startStr) - \(endStr)"
         }
     }
     
@@ -55,7 +66,9 @@ struct HistoryView: View {
                 let components2 = calendar.dateComponents([.year, .month], from: transaction.createdAt)
                 return components1.year == components2.year && components1.month == components2.month
             default:
-                return true
+                let startOfDay = calendar.startOfDay(for: customStartDate)
+                let endOfDay = calendar.date(bySettingHour: 23, minute: 59, second: 59, of: customEndDate) ?? customEndDate
+                return transaction.createdAt >= startOfDay && transaction.createdAt <= endOfDay
             }
         }
     }
@@ -87,8 +100,8 @@ struct HistoryView: View {
             .padding(.horizontal)
             
             // Date navigation
-            if timeRange != 3 {
-                HStack {
+            HStack {
+                if timeRange != 3 {
                     Button {
                         adjustDate(by: -1)
                     } label: {
@@ -97,15 +110,26 @@ struct HistoryView: View {
                             .background(Color(.secondarySystemGroupedBackground))
                             .clipShape(Circle())
                     }
-                    
-                    Spacer()
-                    
+                }
+                
+                Spacer()
+                
+                Button {
+                    if timeRange == 3 {
+                        showingCustomDatePicker = true
+                    } else {
+                        showingInlineDatePicker = true
+                    }
+                } label: {
                     Text(dateRangeString)
                         .font(.headline)
                         .monospacedDigit()
-                    
-                    Spacer()
-                    
+                        .foregroundStyle(.primary)
+                }
+                
+                Spacer()
+                
+                if timeRange != 3 {
                     Button {
                         adjustDate(by: 1)
                     } label: {
@@ -115,8 +139,8 @@ struct HistoryView: View {
                             .clipShape(Circle())
                     }
                 }
-                .padding(.horizontal)
             }
+            .padding(.horizontal)
             
             // Transaction List
             if filteredTransactions.isEmpty {
@@ -168,5 +192,21 @@ struct HistoryView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("History")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingCustomDatePicker) {
+            CustomDateRangePickerSheet(startDate: $customStartDate, endDate: $customEndDate)
+        }
+        .sheet(isPresented: $showingInlineDatePicker) {
+            InlineDatePickerSheet(selectedDate: $selectedDate, timeRange: timeRange)
+        }
+        .onChange(of: timeRange) { _, newValue in
+            if newValue == 3 {
+                showingCustomDatePicker = true
+            }
+        }
+        .onChange(of: customStartDate) { _, newValue in
+            if customEndDate < newValue {
+                customEndDate = newValue
+            }
+        }
     }
 }

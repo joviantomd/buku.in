@@ -71,6 +71,21 @@ struct CheckoutView: View {
         }
     }
     
+    private func sanitizeCart() {
+        for product in cart.keys {
+            if product.modelContext == nil {
+                cart.removeValue(forKey: product)
+            } else if product.stock <= 0 {
+                cart.removeValue(forKey: product)
+            } else if let qty = cart[product], qty > product.stock {
+                cart[product] = product.stock
+            }
+        }
+        if cart.isEmpty {
+            path = NavigationPath()
+        }
+    }
+    
     var body: some View {
         ZStack {
             Color(.systemGroupedBackground)
@@ -81,59 +96,7 @@ struct CheckoutView: View {
                 List {
                     Section {
                         ForEach(sortedCartItems, id: \.product.id) { item in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(item.product.name)
-                                        .font(.headline)
-                                    Text("\(item.quantity) \(item.product.unit) x \(item.product.price.formattedRupiah)")
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                                
-                                Spacer()
-                                
-                                // Stepper in checkout
-                                HStack(spacing: 12) {
-                                    Button {
-                                        if item.quantity <= 1 {
-                                            cart.removeValue(forKey: item.product)
-                                            if cart.isEmpty {
-                                                path = NavigationPath() // Reset path if cart is empty
-                                            }
-                                        } else {
-                                            cart[item.product] = item.quantity - 1
-                                        }
-                                    } label: {
-                                        Image(systemName: "minus")
-                                            .font(.caption.bold())
-                                            .foregroundStyle(.primary)
-                                            .frame(width: 24, height: 24)
-                                            .background(Color(.systemGray5))
-                                            .clipShape(Circle())
-                                    }
-                                    .buttonStyle(.borderless)
-                                    
-                                    Text("\(item.quantity)")
-                                        .font(.body)
-                                        .fontWeight(.semibold)
-                                    
-                                    Button {
-                                        if item.quantity < item.product.stock {
-                                            cart[item.product] = item.quantity + 1
-                                        }
-                                    } label: {
-                                        Image(systemName: "plus")
-                                            .font(.caption.bold())
-                                            .foregroundStyle(.primary)
-                                            .frame(width: 24, height: 24)
-                                            .background(Color(.systemGray5))
-                                            .clipShape(Circle())
-                                    }
-                                    .disabled(item.quantity >= item.product.stock)
-                                    .buttonStyle(.borderless)
-                                }
-                            }
-                            .padding(.vertical, 2)
+                            CheckoutProductRow(item: item, cart: $cart, path: $path)
                         }
                     } header: {
                         Text("Daftar Belanja")
@@ -164,20 +127,16 @@ struct CheckoutView: View {
                 }
                 .listStyle(.insetGrouped)
                 
-                // Save Transaction Button
-                Button {
-                    saveTransaction()
-                } label: {
+                // Save Transaction Button (HIG Large Prominent style)
+                Button(action: saveTransaction) {
                     Text("Save Transaction")
-                        .font(.headline)
-                        .foregroundStyle(.white)
+                        .font(.system(.headline, design: .default).bold())
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(Color.blue)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .padding()
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
                 .disabled(cart.isEmpty)
+                .padding()
             }
             
             // Pop-up Success Overlay (Transaction Recorded)
@@ -227,19 +186,18 @@ struct CheckoutView: View {
                     }
                     .padding(.horizontal, 8)
                     
+                    // New Transaction Button (HIG Large Prominent style)
                     Button {
                         isShowingSuccess = false
                         onTransactionSaved()
                         path = NavigationPath() // Reset path to pop all the way back to root
                     } label: {
                         Text("New Transaction")
-                            .font(.headline)
-                            .foregroundStyle(.white)
+                            .font(.system(.headline, design: .default).bold())
                             .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(Color.blue)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                 }
                 .padding(24)
                 .background(Color(.systemBackground))
@@ -251,5 +209,113 @@ struct CheckoutView: View {
         }
         .navigationTitle("Transaction")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            sanitizeCart()
+        }
+    }
+}
+
+// MARK: - Checkout Product Row
+struct CheckoutProductRow: View {
+    let item: (product: Product, quantity: Int)
+    @Binding var cart: [Product: Int]
+    @Binding var path: NavigationPath
+    
+    @State private var inputString: String = ""
+    @FocusState private var isFocused: Bool
+    
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.product.name)
+                    .font(.headline)
+                Text("\(item.quantity) \(item.product.unit) x \(item.product.price.formattedRupiah)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            
+            Spacer()
+            
+            // Stepper in checkout
+            HStack(spacing: 0) {
+                Button {
+                    if item.quantity <= 1 {
+                        cart.removeValue(forKey: item.product)
+                        if cart.isEmpty {
+                            path = NavigationPath() // Reset path if cart is empty
+                        }
+                    } else {
+                        cart[item.product] = item.quantity - 1
+                    }
+                } label: {
+                    Image(systemName: "minus")
+                        .font(.caption.bold())
+                        .foregroundStyle(.primary)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.borderless)
+                
+                Divider()
+                    .frame(height: 16)
+                
+                TextField("", text: $inputString)
+                    .keyboardType(.numberPad)
+                    .focused($isFocused)
+                    .font(.body.bold())
+                    .frame(width: 32)
+                    .multilineTextAlignment(.center)
+                    .onChange(of: inputString) { _, newValue in
+                        let filtered = newValue.filter { $0.isNumber }
+                        if filtered != newValue {
+                            inputString = filtered
+                        }
+                        if let newQty = Int(filtered) {
+                            if newQty > 0 {
+                                let clampedQty = min(newQty, item.product.stock)
+                                if clampedQty != item.quantity {
+                                    cart[item.product] = clampedQty
+                                }
+                            }
+                        }
+                    }
+                    .onChange(of: isFocused) { _, newValue in
+                        if !newValue { // Lost focus
+                            if inputString.isEmpty || Int(inputString) == 0 {
+                                cart[item.product] = 1
+                                inputString = "1"
+                            } else {
+                                inputString = String(item.quantity)
+                            }
+                        }
+                    }
+                
+                Divider()
+                    .frame(height: 16)
+                
+                Button {
+                    if item.quantity < item.product.stock {
+                        cart[item.product] = item.quantity + 1
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.caption.bold())
+                        .foregroundStyle(item.quantity >= item.product.stock ? Color.secondary : .primary)
+                        .frame(width: 28, height: 28)
+                }
+                .disabled(item.quantity >= item.product.stock)
+                .buttonStyle(.borderless)
+            }
+            .background(Color(.systemGray6))
+            .clipShape(Capsule())
+            .onAppear {
+                inputString = String(item.quantity)
+            }
+            .onChange(of: item.quantity) { _, newValue in
+                if !isFocused {
+                    inputString = String(newValue)
+                }
+            }
+        }
+        .padding(.vertical, 2)
     }
 }

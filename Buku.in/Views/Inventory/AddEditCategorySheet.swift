@@ -15,6 +15,7 @@ struct AddEditCategorySheet: View {
     var category: Category? // Nil if adding new
     
     @State private var name = ""
+    @State private var showingDeleteConfirmation = false
     
     private var isFormValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -34,12 +35,65 @@ struct AddEditCategorySheet: View {
         dismiss()
     }
     
+    private func deleteCategoryAction() {
+        guard let category = category else { return }
+        modelContext.delete(category)
+        try? modelContext.save()
+        dismiss()
+    }
+    
     var body: some View {
         NavigationStack {
-            Form {
-                Section(header: Text("Nama Kategori")) {
-                    TextField("Kategori (misal: Beras, Telur)", text: $name)
+            VStack(spacing: 0) {
+                Form {
+                    Section(header: Text("Nama Kategori")) {
+                        TextField("Kategori (misal: Beras, Telur)", text: $name)
+                            .font(.body)
+                    }
                 }
+                
+                // Bottom Sticky Buttons Section (HIG-Compliant Native Buttons)
+                VStack(spacing: 12) {
+                    if category != nil {
+                        // Save Changes Button (Primary HIG Large Prominent)
+                        Button {
+                            save()
+                        } label: {
+                            Text("Save Changes")
+                                .font(.system(.headline, design: .default).bold())
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(!isFormValid)
+                        
+                        // Delete Category Button (Secondary HIG Large Destructive)
+                        Button(role: .destructive) {
+                            showingDeleteConfirmation = true
+                        } label: {
+                            Text("Delete Category")
+                                .font(.system(.headline, design: .default).bold())
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.red)
+                        .controlSize(.large)
+                    } else {
+                        // Add Category Button (Primary HIG Large Prominent)
+                        Button {
+                            save()
+                        } label: {
+                            Text("Add Category")
+                                .font(.system(.headline, design: .default).bold())
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(!isFormValid)
+                    }
+                }
+                .padding()
+                .background(Color(.systemGroupedBackground))
             }
             .navigationTitle(category == nil ? "Add Category" : "Edit Category")
             .navigationBarTitleDisplayMode(.inline)
@@ -47,12 +101,14 @@ struct AddEditCategorySheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(category == nil ? "Add Category" : "Save Changes") {
-                        save()
-                    }
-                    .disabled(!isFormValid)
+            }
+            .alert("Delete Category?", isPresented: $showingDeleteConfirmation) {
+                Button("Cancel", role: .cancel) {}
+                Button("Delete", role: .destructive) {
+                    deleteCategoryAction()
                 }
+            } message: {
+                Text("Products in this category will no longer be grouped under it.")
             }
             .onAppear {
                 if let category = category {

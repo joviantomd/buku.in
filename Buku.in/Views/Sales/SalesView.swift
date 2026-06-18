@@ -28,11 +28,26 @@ struct SalesView: View {
         DataSeeder.seedIfNeeded(context: modelContext)
     }
     
+    private func sanitizeCart() {
+        let existingProductIDs = Set(products.map { $0.id })
+        for product in cart.keys {
+            if !existingProductIDs.contains(product.id) {
+                cart.removeValue(forKey: product)
+            } else if product.stock <= 0 {
+                cart.removeValue(forKey: product)
+            } else if let qty = cart[product], qty > product.stock {
+                cart[product] = product.stock
+            }
+        }
+    }
+    
+    // Show catalog items that are NOT currently in the cart
     private var filteredProducts: [Product] {
         products.filter { product in
             let matchesCategory = selectedCategory == nil || product.category?.id == selectedCategory?.id
             let matchesSearch = searchText.isEmpty || product.name.localizedCaseInsensitiveContains(searchText)
-            return matchesCategory && matchesSearch
+            let notInCart = cart[product] == nil
+            return matchesCategory && matchesSearch && notInCart
         }
     }
     
@@ -57,53 +72,10 @@ struct SalesView: View {
                     .ignoresSafeArea()
                 
                 VStack(alignment: .leading, spacing: 16) {
-                    // Title Bar (following HIG Dynamic Type)
-                    Text("Summary")
-                        .font(.largeTitle.bold())
-                        .padding(.horizontal)
-                        .padding(.top, 10)
-                    
-                    // Search Bar
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(.secondary)
-                        
-                        TextField("Search", text: $searchText)
-                            .font(.body)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        
-                        if !searchText.isEmpty {
-                            Button {
-                                searchText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .padding(12)
-                    .background(Color(.secondarySystemGroupedBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .padding(.horizontal)
-                    
-                    // Category Chips
+                    // Category Chips (No "Semua", toggle acts as filter)
                     if !categories.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
-                                // "All" chip
-                                Button {
-                                    selectedCategory = nil
-                                } label: {
-                                    Text("Semua")
-                                        .font(.subheadline.weight(.medium))
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 8)
-                                        .background(selectedCategory == nil ? Color.blue : Color(.secondarySystemGroupedBackground))
-                                        .foregroundStyle(selectedCategory == nil ? .white : .primary)
-                                        .clipShape(Capsule())
-                                }
-                                
                                 ForEach(categories) { category in
                                     Button {
                                         if selectedCategory?.id == category.id {
@@ -169,6 +141,13 @@ struct SalesView: View {
                                                         cart[product] = qty - 1
                                                     }
                                                 }
+                                            },
+                                            onChangeQuantity: { newQty in
+                                                if newQty <= 0 {
+                                                    cart.removeValue(forKey: product)
+                                                } else {
+                                                    cart[product] = min(newQty, product.stock)
+                                                }
                                             }
                                         )
                                         .listRowBackground(Color(.secondarySystemGroupedBackground))
@@ -176,31 +155,40 @@ struct SalesView: View {
                                 }
                             }
                             
-                            // Section 2: Catalog list
-                            Section("Daftar Produk") {
-                                ForEach(filteredProducts) { product in
-                                    ProductSalesRow(
-                                        product: product,
-                                        quantity: cart[product] ?? 0,
-                                        onAdd: {
-                                            cart[product] = 1
-                                        },
-                                        onIncrease: {
-                                            if let qty = cart[product], qty < product.stock {
-                                                cart[product] = qty + 1
-                                            }
-                                        },
-                                        onDecrease: {
-                                            if let qty = cart[product] {
-                                                if qty <= 1 {
+                            // Section 2: Catalog list (Items NOT in the cart)
+                            if !filteredProducts.isEmpty {
+                                Section("Daftar Produk") {
+                                    ForEach(filteredProducts) { product in
+                                        ProductSalesRow(
+                                            product: product,
+                                            quantity: cart[product] ?? 0,
+                                            onAdd: {
+                                                cart[product] = 1
+                                            },
+                                            onIncrease: {
+                                                if let qty = cart[product], qty < product.stock {
+                                                    cart[product] = qty + 1
+                                                }
+                                            },
+                                            onDecrease: {
+                                                if let qty = cart[product] {
+                                                    if qty <= 1 {
+                                                        cart.removeValue(forKey: product)
+                                                    } else {
+                                                        cart[product] = qty - 1
+                                                    }
+                                                }
+                                            },
+                                            onChangeQuantity: { newQty in
+                                                if newQty <= 0 {
                                                     cart.removeValue(forKey: product)
                                                 } else {
-                                                    cart[product] = qty - 1
+                                                    cart[product] = min(newQty, product.stock)
                                                 }
                                             }
-                                        }
-                                    )
-                                    .listRowBackground(Color(.secondarySystemGroupedBackground))
+                                        )
+                                        .listRowBackground(Color(.secondarySystemGroupedBackground))
+                                    }
                                 }
                             }
                         }
@@ -240,6 +228,8 @@ struct SalesView: View {
                     }
                 }
             }
+            .navigationTitle("Sales")
+            .searchable(text: $searchText, prompt: "Search products")
             .navigationDestination(for: SalesRoute.self) { route in
                 switch route {
                 case .checkout:
@@ -250,6 +240,7 @@ struct SalesView: View {
             }
             .onAppear {
                 seedData()
+                sanitizeCart()
             }
         }
     }
@@ -262,6 +253,10 @@ struct ProductSalesRow: View {
     var onAdd: () -> Void
     var onIncrease: () -> Void
     var onDecrease: () -> Void
+    var onChangeQuantity: (Int) -> Void
+    
+    @State private var inputString: String = ""
+    @FocusState private var isFocused: Bool
     
     var body: some View {
         HStack(spacing: 12) {
@@ -280,42 +275,76 @@ struct ProductSalesRow: View {
             if quantity == 0 {
                 Button(action: onAdd) {
                     Text("Add")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                        .background(product.stock > 0 ? Color.blue : Color.gray)
-                        .clipShape(Capsule())
                 }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
                 .disabled(product.stock <= 0)
-                .buttonStyle(.borderless)
             } else {
-                HStack(spacing: 12) {
+                HStack(spacing: 0) {
                     Button(action: onDecrease) {
                         Image(systemName: "minus")
                             .font(.subheadline.bold())
                             .foregroundStyle(.primary)
-                            .frame(width: 28, height: 28)
-                            .background(Color(.systemGray5))
-                            .clipShape(Circle())
+                            .frame(width: 32, height: 32)
                     }
                     .buttonStyle(.borderless)
                     
-                    Text("\(quantity)")
-                        .font(.body)
-                        .fontWeight(.semibold)
-                        .frame(minWidth: 20)
+                    Divider()
+                        .frame(height: 18)
+                    
+                    TextField("", text: $inputString)
+                        .keyboardType(.numberPad)
+                        .focused($isFocused)
+                        .font(.body.bold())
+                        .frame(width: 36)
+                        .multilineTextAlignment(.center)
+                        .onChange(of: inputString) { _, newValue in
+                            let filtered = newValue.filter { $0.isNumber }
+                            if filtered != newValue {
+                                inputString = filtered
+                            }
+                            if let newQty = Int(filtered) {
+                                if newQty > 0 {
+                                    let clampedQty = min(newQty, product.stock)
+                                    if clampedQty != quantity {
+                                        onChangeQuantity(clampedQty)
+                                    }
+                                }
+                            }
+                        }
+                        .onChange(of: isFocused) { _, newValue in
+                            if !newValue { // Lost focus
+                                if inputString.isEmpty || Int(inputString) == 0 {
+                                    onChangeQuantity(1)
+                                    inputString = "1"
+                                } else {
+                                    inputString = String(quantity)
+                                }
+                            }
+                        }
+                    
+                    Divider()
+                        .frame(height: 18)
                     
                     Button(action: onIncrease) {
                         Image(systemName: "plus")
                             .font(.subheadline.bold())
-                            .foregroundStyle(.primary)
-                            .frame(width: 28, height: 28)
-                            .background(Color(.systemGray5))
-                            .clipShape(Circle())
+                            .foregroundStyle(quantity >= product.stock ? Color.secondary : .primary)
+                            .frame(width: 32, height: 32)
                     }
                     .disabled(quantity >= product.stock)
                     .buttonStyle(.borderless)
+                }
+                .background(Color(.systemGray6))
+                .clipShape(Capsule())
+                .onAppear {
+                    inputString = String(quantity)
+                }
+                .onChange(of: quantity) { _, newValue in
+                    if !isFocused {
+                        inputString = String(newValue)
+                    }
                 }
             }
         }

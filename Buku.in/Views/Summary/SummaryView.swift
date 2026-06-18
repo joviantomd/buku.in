@@ -24,6 +24,14 @@ struct SummaryView: View {
     @State private var selectedDate = Date()
     @State private var path = NavigationPath()
     
+    // Custom date range state
+    @State private var showingCustomDatePicker = false
+    @State private var customStartDate = Date()
+    @State private var customEndDate = Date()
+    
+    // Inline date picker state
+    @State private var showingInlineDatePicker = false
+    
     private let calendar = Calendar.current
     
     // Date range helper for the selected period
@@ -46,8 +54,11 @@ struct SummaryView: View {
         case 2: // Month
             formatter.dateFormat = "MMMM yyyy"
             return formatter.string(from: selectedDate)
-        default: // Custom / All Time
-            return "Semua Transaksi"
+        default: // Custom
+            formatter.dateFormat = "d MMM yyyy"
+            let startStr = formatter.string(from: customStartDate)
+            let endStr = formatter.string(from: customEndDate)
+            return "\(startStr) - \(endStr)"
         }
     }
     
@@ -66,7 +77,9 @@ struct SummaryView: View {
                 let components2 = calendar.dateComponents([.year, .month], from: transaction.createdAt)
                 return components1.year == components2.year && components1.month == components2.month
             default: // Custom
-                return true
+                let startOfDay = calendar.startOfDay(for: customStartDate)
+                let endOfDay = calendar.date(bySettingHour: 23, minute: 59, second: 59, of: customEndDate) ?? customEndDate
+                return transaction.createdAt >= startOfDay && transaction.createdAt <= endOfDay
             }
         }
     }
@@ -95,6 +108,30 @@ struct SummaryView: View {
         
         return counts.map { (name: $0.key, count: $0.value.count, unit: $0.value.unit) }
             .sorted { $0.count > $1.count }
+    }
+    
+    // Aggregated chart trend data to prevent overlapping/stacked bars
+    private var aggregatedChartData: [DailyRevenue] {
+        let grouped: [Date: Int]
+        if timeRange == 0 {
+            // Day mode: group by hour
+            grouped = Dictionary(grouping: filteredTransactions) { transaction in
+                let components = calendar.dateComponents([.year, .month, .day, .hour], from: transaction.createdAt)
+                return calendar.date(from: components) ?? transaction.createdAt
+            }.mapValues { txs in
+                txs.reduce(0) { $0 + $1.total }
+            }
+        } else {
+            // Week, Month, Custom modes: group by day
+            grouped = Dictionary(grouping: filteredTransactions) { transaction in
+                calendar.startOfDay(for: transaction.createdAt)
+            }.mapValues { txs in
+                txs.reduce(0) { $0 + $1.total }
+            }
+        }
+        
+        return grouped.map { DailyRevenue(date: $0.key, total: $0.value) }
+            .sorted { $0.date < $1.date }
     }
     
     // Helper to adjust the date forward/backward
@@ -126,9 +163,9 @@ struct SummaryView: View {
                     .pickerStyle(.segmented)
                     .padding(.horizontal)
                     
-                    // Date Navigation chevrons (if not "Custom")
-                    if timeRange != 3 {
-                        HStack {
+                    // Date Navigation / Custom Range Display Button
+                    HStack {
+                        if timeRange != 3 {
                             Button {
                                 adjustDate(by: -1)
                             } label: {
@@ -137,15 +174,26 @@ struct SummaryView: View {
                                     .background(Color(.secondarySystemGroupedBackground))
                                     .clipShape(Circle())
                             }
-                            
-                            Spacer()
-                            
+                        }
+                        
+                        Spacer()
+                        
+                        Button {
+                            if timeRange == 3 {
+                                showingCustomDatePicker = true
+                            } else {
+                                showingInlineDatePicker = true
+                            }
+                        } label: {
                             Text(dateRangeString)
                                 .font(.headline)
                                 .monospacedDigit()
-                            
-                            Spacer()
-                            
+                                .foregroundStyle(.primary)
+                        }
+                        
+                        Spacer()
+                        
+                        if timeRange != 3 {
                             Button {
                                 adjustDate(by: 1)
                             } label: {
@@ -155,12 +203,8 @@ struct SummaryView: View {
                                     .clipShape(Circle())
                             }
                         }
-                        .padding(.horizontal)
-                    } else {
-                        Text("Semua Transaksi")
-                            .font(.headline)
-                            .padding(.top, 4)
                     }
+                    .padding(.horizontal)
                     
                     // Metric Summary Cards
                     HStack(spacing: 16) {
@@ -259,10 +303,10 @@ struct SummaryView: View {
                                 .padding(.vertical, 40)
                         } else {
                             Chart {
-                                ForEach(filteredTransactions) { transaction in
+                                ForEach(aggregatedChartData) { item in
                                     BarMark(
-                                        x: .value("Date", transaction.createdAt, unit: timeRange == 0 ? .hour : .day),
-                                        y: .value("Revenue", transaction.total)
+                                        x: .value("Date", item.date, unit: timeRange == 0 ? .hour : .day),
+                                        y: .value("Revenue", item.total)
                                     )
                                     .foregroundStyle(Color.blue.gradient)
                                     .cornerRadius(4)
@@ -297,8 +341,30 @@ struct SummaryView: View {
                     TransactionDetailView(transaction: transaction)
                 }
             }
+            .sheet(isPresented: $showingCustomDatePicker) {
+                CustomDateRangePickerSheet(startDate: $customStartDate, endDate: $customEndDate)
+            }
+            .sheet(isPresented: $showingInlineDatePicker) {
+                InlineDatePickerSheet(selectedDate: $selectedDate, timeRange: timeRange)
+            }
+            .onChange(of: timeRange) { _, newValue in
+                if newValue == 3 {
+                    showingCustomDatePicker = true
+                }
+            }
+            .onChange(of: customStartDate) { _, newValue in
+                if customEndDate < newValue {
+                    customEndDate = newValue
+                }
+            }
         }
     }
+}
+
+struct DailyRevenue: Identifiable {
+    var id: Date { date }
+    let date: Date
+    let total: Int
 }
 
 #Preview {

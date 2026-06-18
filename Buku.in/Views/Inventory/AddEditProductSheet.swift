@@ -20,6 +20,7 @@ struct AddEditProductSheet: View {
     @State private var price = 0
     @State private var unit = "pcs"
     @State private var selectedCategory: Category?
+    @State private var showingDeleteConfirmation = false
     
     private var isFormValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -55,46 +56,106 @@ struct AddEditProductSheet: View {
         dismiss()
     }
     
+    private func deleteProductAction() {
+        guard let product = product else { return }
+        modelContext.delete(product)
+        try? modelContext.save()
+        dismiss()
+    }
+    
     var body: some View {
         NavigationStack {
-            Form {
-                Section(header: Text("Informasi Produk")) {
-                    TextField("Nama Produk (misal: Dua Merpati)", text: $name)
-                    
-                    HStack {
-                        Text("Stok Awal")
-                        Spacer()
-                        TextField("0", value: $stock, format: .number)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
+            VStack(spacing: 0) {
+                Form {
+                    Section(header: Text("Informasi Produk")) {
+                        TextField("Nama Produk (misal: Dua Merpati)", text: $name)
+                            .font(.body)
+                        
+                        HStack {
+                            Text("Stok Awal")
+                                .font(.body)
+                            Spacer()
+                            TextField("0", value: $stock, format: .number)
+                                .font(.body)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        
+                        HStack {
+                            Text("Harga Jual (Rp)")
+                                .font(.body)
+                            Spacer()
+                            TextField("0", value: $price, format: .number)
+                                .font(.body)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        
+                        HStack {
+                            Text("Satuan")
+                                .font(.body)
+                            Spacer()
+                            TextField("pcs, baki, sak, dll.", text: $unit)
+                                .font(.body)
+                                .multilineTextAlignment(.trailing)
+                        }
                     }
                     
-                    HStack {
-                        Text("Harga Jual (Rp)")
-                        Spacer()
-                        TextField("0", value: $price, format: .number)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    
-                    HStack {
-                        Text("Satuan")
-                        Spacer()
-                        TextField("pcs, baki, sak, dll.", text: $unit)
-                            .multilineTextAlignment(.trailing)
+                    Section(header: Text("Kategori")) {
+                        Picker("Pilih Kategori", selection: $selectedCategory) {
+                            Text("Tidak ada kategori (Other)").tag(nil as Category?)
+                            
+                            ForEach(categories) { category in
+                                Text(category.name).tag(category as Category?)
+                            }
+                        }
+                        .font(.body)
+                        .pickerStyle(.navigationLink)
                     }
                 }
                 
-                Section(header: Text("Kategori")) {
-                    Picker("Pilih Kategori", selection: $selectedCategory) {
-                        Text("Tidak ada kategori (Other)").tag(nil as Category?)
-                        
-                        ForEach(categories) { category in
-                            Text(category.name).tag(category as Category?)
+                // Bottom Sticky Buttons Section (HIG-Compliant Native Buttons)
+                VStack(spacing: 12) {
+                    if product != nil {
+                        // Save Changes Button (Primary HIG Large Prominent)
+                        Button {
+                            save()
+                        } label: {
+                            Text("Save Changes")
+                                .font(.system(.headline, design: .default).bold())
+                                .frame(maxWidth: .infinity)
                         }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(!isFormValid)
+                        
+                        // Delete Product Button (Secondary HIG Large Destructive)
+                        Button(role: .destructive) {
+                            showingDeleteConfirmation = true
+                        } label: {
+                            Text("Delete Product")
+                                .font(.system(.headline, design: .default).bold())
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.red)
+                        .controlSize(.large)
+                    } else {
+                        // Add Product Button (Primary HIG Large Prominent)
+                        Button {
+                            save()
+                        } label: {
+                            Text("Add Product")
+                                .font(.system(.headline, design: .default).bold())
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(!isFormValid)
                     }
-                    .pickerStyle(.navigationLink)
                 }
+                .padding()
+                .background(Color(.systemGroupedBackground))
             }
             .navigationTitle(product == nil ? "Add Product" : "Edit Product")
             .navigationBarTitleDisplayMode(.inline)
@@ -102,12 +163,14 @@ struct AddEditProductSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(product == nil ? "Add Product" : "Save Changes") {
-                        save()
-                    }
-                    .disabled(!isFormValid)
+            }
+            .alert("Delete Product?", isPresented: $showingDeleteConfirmation) {
+                Button("Cancel", role: .cancel) {}
+                Button("Delete", role: .destructive) {
+                    deleteProductAction()
                 }
+            } message: {
+                Text("Are you sure you want to permanently delete this product?")
             }
             .onAppear {
                 if let product = product {

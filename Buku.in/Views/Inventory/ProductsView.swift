@@ -107,48 +107,27 @@ struct ProductsView: View {
             .sheet(item: $editingCategory) { category in
                 AddEditCategorySheet(category: category)
             }
-            // Delete Category Confirmation Dialog
-            .confirmationDialog(
-                "Delete Category?\nProducts in this category will no longer be grouped under it.",
-                isPresented: $showingDeleteCategoryConfirmation,
-                titleVisibility: .visible
+            // Delete Category Alert Window
+            .alert(
+                "Delete Category?",
+                isPresented: $showingDeleteCategoryConfirmation
             ) {
-                Button("Delete", role: .destructive) {
-                    deleteCategoryAction()
-                }
                 Button("Cancel", role: .cancel) {
                     categoryToDelete = nil
                 }
+                Button("Delete", role: .destructive) {
+                    deleteCategoryAction()
+                }
+            } message: {
+                Text("Products in this category will no longer be grouped under it.")
             }
+            .searchable(text: $productSearchText, prompt: "Search products")
         }
     }
     
     // MARK: - Products Tab View
     private var productsTab: some View {
         VStack(spacing: 12) {
-            // Search Bar
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                
-                TextField("Search", text: $productSearchText)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                
-                if !productSearchText.isEmpty {
-                    Button {
-                        productSearchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .padding(10)
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .padding(.horizontal)
-            
             // Category Filter pills
             if !categories.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -224,8 +203,16 @@ struct ProductsView: View {
                             .buttonStyle(.borderless)
                         }
                         .listRowBackground(Color(.secondarySystemGroupedBackground))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                if let index = filteredProducts.firstIndex(of: product) {
+                                    deleteProduct(at: IndexSet(integer: index))
+                                }
+                            } label: {
+                                Label("Hapus", systemImage: "trash")
+                            }
+                        }
                     }
-                    .onDelete(perform: deleteProduct)
                 }
                 .listStyle(.insetGrouped)
             }

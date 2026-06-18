@@ -1,0 +1,32 @@
+# Buku.in Git Ignore
+
+# Local Analysis & Documentations
+LocalDocs/
+walkthrough.md
+
+# Xcode User Data & Build Products
+# Ignore Xcode user settings and state
+*.xcuserstate
+xcuserdata/
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+
+# Ignore build results and derived data
+DerivedData/
+build/
+Products/
+
+# Ignore Swift Package Manager build artifacts
+.build/
+.swiftpm/
+
+# Ignore OS-specific files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Icon?
+ehthumbs.db
+Thumbs.db
